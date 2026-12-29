@@ -1,0 +1,27 @@
+name: Pedido do app
+run-name: Pedido ${{ github.event.issue.title }}
+# O app abre um pedido (issue). Só vale se quem enviou for o dono do canal. Cada execução atende todos os pedidos abertos.
+on:
+  issues:
+    types: [opened]
+  workflow_dispatch:
+permissions:
+  contents: write
+  issues: write
+  actions: read
+concurrency: { group: comandos, cancel-in-progress: false }
+jobs:
+  pedido:
+    if: github.event_name == 'workflow_dispatch' || (github.event.issue.user.id == github.repository_owner_id && github.event.sender.id == github.repository_owner_id)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          pip install -q --disable-pip-version-check google-api-python-client google-auth
+          git config user.name "App"; git config user.email "actions@github.com"
+          python3 estudio/pedidos.py
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DONO: ${{ github.repository_owner_id }}
+          YT_TOKEN: ${{ secrets.YT_TOKEN }}
