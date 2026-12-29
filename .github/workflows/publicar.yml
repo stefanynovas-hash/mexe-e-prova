@@ -1,0 +1,51 @@
+name: Publicar no YouTube
+run-name: Publicar ${{ inputs.episodio }} ${{ inputs.pedido }}
+on:
+  workflow_dispatch:
+    inputs:
+      episodio:
+        description: Pasta do episódio
+        required: true
+      gravacao:
+        description: Número da gravação aprovada
+        required: true
+      visibilidade:
+        description: Quem pode ver
+        type: choice
+        options: [agendado, teste, private, unlisted, public]
+        default: agendado
+      quando:
+        description: "Horário escolhido (2026-12-27T12:00) ou livre, para a próxima vaga"
+        default: livre
+      pedido:
+        description: Número do pedido do app (pode ficar vazio)
+        default: ""
+permissions:
+  contents: write
+  actions: read
+concurrency: publicar
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    env:
+      EP: ${{ inputs.episodio }}
+      RUN: ${{ inputs.gravacao }}
+      VER: ${{ inputs.visibilidade }}
+      QUANDO: ${{ inputs.quando }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: '[[ "$EP" =~ ^[a-z0-9-]+$ && "$RUN" =~ ^[0-9]+$ ]] || { echo "nome ou número inválido"; exit 1; }'
+      - run: gh run download "$RUN" -n "video-$EP" -D pronto
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - run: pip install -q google-api-python-client google-auth
+      - run: python estudio/publica.py "episodios/$EP" pronto/video.mp4 "$VER"
+        env:
+          YT_TOKEN: ${{ secrets.YT_TOKEN }}
+      - name: Atualizar o painel
+        run: |
+          git diff --quiet docs/videos.json && exit 0
+          git config user.name "Publicador"; git config user.email "actions@github.com"
+          python3 estudio/app.py enviado "$EP"
+          git add docs; git commit -qm "Painel: vídeo enviado"
+          for n in 1 2 3; do git pull -q --rebase origin main && git push -q origin HEAD:main && exit 0; git rebase --abort 2>/dev/null; sleep 3; done; echo "o painel não atualizou, mas o vídeo foi enviado"
